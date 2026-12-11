@@ -1,0 +1,307 @@
+import { plans, coupon } from './catalog.js';
+
+const byId = (id) => document.getElementById(id);
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' });
+const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const money = (cents) => currency.format(cents / 100);
+const couponDiscount = (price) => Math.round(price * coupon.percent / 100);
+const storageKey = 'high-enrollment-demo-v1';
+const form = byId('enrollment-form');
+const planField = byId('plan');
+const couponField = byId('coupon');
+const couponMessage = byId('coupon-message');
+const phone = byId('phone');
+const paymentPanel = byId('payment');
+const paymentTitle = byId('payment-title');
+const demoMessage = byId('demo-message');
+let appliedCoupon = false;
+let state = readState();
+
+function readState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && typeof saved.hasEnrollment === 'boolean') return saved;
+  } catch {
+    // A simulação também funciona quando o navegador bloqueia o armazenamento.
+  }
+  return { hasEnrollment: false, redeemed: false, order: null };
+}
+
+function saveState(nextState) {
+  state = nextState;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch {
+    // O estado permanece disponível nesta aba.
+  }
+}
+
+function selectedPlan() {
+  return plans.find(({ id }) => id === planField.value);
+}
+
+function createPlanCard(plan) {
+  const featuredOffer = plan.id === coupon.featuredPlanId && coupon.eligiblePlanIds.includes(plan.id);
+  const card = document.createElement('article');
+  card.className = 'plan-card';
+  const heading = document.createElement('h3');
+  heading.textContent = plan.name;
+  const pricing = document.createElement('div');
+  pricing.className = 'plan-pricing';
+  const price = document.createElement('p');
+  price.className = 'plan-price';
+  price.textContent = money(plan.price);
+  pricing.append(price);
+  if (featuredOffer) {
+    pricing.classList.add('plan-pricing-offer');
+    price.classList.add('plan-price-discounted');
+    price.textContent = money(plan.price - couponDiscount(plan.price));
+    const originalPrice = document.createElement('p');
+    originalPrice.className = 'plan-price-original';
+    const originalLabel = document.createElement('span');
+    originalLabel.className = 'sr-only';
+    originalLabel.textContent = 'Preço original ';
+    const originalAmount = document.createElement('del');
+    originalAmount.textContent = money(plan.price);
+    originalPrice.append(originalLabel, originalAmount);
+    const terms = document.createElement('p');
+    terms.className = 'plan-price-terms';
+    terms.textContent = `Na primeira matrícula com ${coupon.code}`;
+    pricing.append(originalPrice, terms);
+  }
+  const description = document.createElement('p');
+  description.className = 'muted';
+  description.textContent = `${plan.days} dias de acesso · Pagamento avulso`;
+  const action = document.createElement('a');
+  action.className = 'button button-outline';
+  action.href = '#matricula';
+  action.textContent = 'Escolher plano';
+  action.setAttribute('aria-label', `Escolher plano ${plan.name}`);
+  action.addEventListener('click', (event) => {
+    if (!state.order) {
+      planField.value = plan.id;
+      updatePlan();
+      if (featuredOffer && !state.hasEnrollment && !state.redeemed) {
+        couponField.value = coupon.code;
+        applyCoupon();
+      }
+    } else {
+      event.preventDefault();
+    }
+    updateEnrollmentFocus();
+  });
+  card.append(heading, pricing, description, action);
+  return card;
+}
+
+function updateEnrollmentFocus() {
+  const heading = state.order ? paymentTitle : byId('enrollment-title');
+  heading.focus({ preventScroll: true });
+  if (state.order) paymentPanel.scrollIntoView({ block: 'center' });
+}
+
+function showCouponMessage(message = '', tone = '') {
+  couponMessage.textContent = message;
+  couponMessage.dataset.tone = tone;
+}
+
+function updatePlan() {
+  if (appliedCoupon && !coupon.eligiblePlanIds.includes(planField.value)) {
+    appliedCoupon = false;
+    showCouponMessage('Este cupom não vale para o plano selecionado.', 'error');
+  }
+  renderSummary();
+}
+
+function applyCoupon() {
+  if (state.order) return;
+  const enteredCode = couponField.value.trim().toUpperCase();
+  appliedCoupon = false;
+  if (!enteredCode) {
+    showCouponMessage('Digite o código do cupom.', 'error');
+  } else if (enteredCode !== coupon.code.toUpperCase()) {
+    showCouponMessage('Cupom inválido. Confira o código e tente novamente.', 'error');
+  } else if (state.hasEnrollment || state.redeemed) {
+    showCouponMessage('Este cupom é exclusivo para a primeira matrícula.', 'error');
+  } else if (!coupon.eligiblePlanIds.includes(planField.value)) {
+    showCouponMessage('Este cupom não vale para o plano selecionado.', 'error');
+  } else {
+    appliedCoupon = true;
+    couponField.value = coupon.code;
+    showCouponMessage(`Cupom aplicado. Você recebeu ${coupon.percent}% de desconto.`, 'success');
+  }
+  renderSummary();
+}
+
+function renderSummary() {
+  const plan = state.order ?? selectedPlan();
+  const discount = state.order?.discount ?? (appliedCoupon ? couponDiscount(plan.price) : 0);
+  byId('summary-plan').textContent = plan.name;
+  byId('summary-duration').textContent = `${plan.days} dias de acesso · Pagamento avulso`;
+  byId('summary-price').textContent = money(plan.price);
+  byId('summary-discount').textContent = discount ? `− ${money(discount)}` : money(0);
+  byId('summary-total').textContent = money(plan.price - discount);
+}
+
+function renderPayment() {
+  const order = state.order;
+  form.hidden = Boolean(order);
+  paymentPanel.hidden = !order;
+  renderSummary();
+  if (!order) return;
+
+  byId('pending-actions').hidden = order.status !== 'pending';
+  byId('retry-payment').hidden = order.status !== 'declined';
+  byId('new-enrollment').hidden = order.status !== 'approved';
+  byId('membership').hidden = order.status !== 'approved';
+  const method = order.method === 'pix' ? 'Pix de teste' : 'Cartão de teste';
+
+  if (order.status === 'pending') {
+    paymentTitle.textContent = 'Pagamento pendente';
+    byId('payment-detail').textContent = `${method} · A matrícula está inativa. Escolha o resultado da simulação.`;
+  } else if (order.status === 'declined') {
+    paymentTitle.textContent = 'Pagamento recusado';
+    byId('payment-detail').textContent = `${method} · A matrícula está inativa. Você pode voltar e simular um novo pagamento.`;
+  } else {
+    paymentTitle.textContent = 'Matrícula ativa na demonstração';
+    byId('payment-detail').textContent = `Pagamento aprovado via ${method.toLowerCase()}. A matrícula demonstrativa foi confirmada.`;
+    byId('membership-number').textContent = order.number;
+    byId('membership-end').textContent = dateFormat.format(new Date(`${order.ends}T12:00:00Z`));
+  }
+  paymentPanel.dataset.status = order.status;
+}
+
+function finishPayment(status) {
+  const order = state.order;
+  if (order?.status !== 'pending') return;
+  const updated = { ...order, status };
+  if (status === 'approved') {
+    const end = new Date(`${localDay.format(new Date())}T12:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + order.days);
+    updated.ends = end.toISOString().slice(0, 10);
+    updated.number = `HIGH-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  }
+  saveState({
+    order: updated,
+    hasEnrollment: state.hasEnrollment || status === 'approved',
+    redeemed: state.redeemed || (status === 'approved' && order.discount > 0),
+  });
+  renderPayment();
+  paymentTitle.focus();
+}
+
+function returnToForm({ clearFields = false, reset = false } = {}) {
+  const activePlan = planField.value;
+  if (clearFields) {
+    form.reset();
+    if (!reset) planField.value = activePlan;
+    appliedCoupon = false;
+    showCouponMessage();
+  }
+  phone.setCustomValidity('');
+  saveState({ hasEnrollment: !reset && state.hasEnrollment, redeemed: !reset && state.redeemed, order: null });
+  if (!clearFields && couponField.value.trim()) applyCoupon();
+  renderPayment();
+  byId('enrollment-title').focus();
+}
+
+for (const plan of plans) {
+  byId('plan-cards').append(createPlanCard(plan));
+  planField.add(new Option(`${plan.name} · ${plan.days} dias`, plan.id));
+}
+if (plans.some(({ id }) => id === state.order?.id)) planField.value = state.order.id;
+byId('coupon-pitch').textContent = `${coupon.percent}% na primeira matrícula`;
+byId('coupon-code').textContent = coupon.code;
+const featuredPrice = document.querySelector('.plan-pricing-offer');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (featuredPrice && typeof IntersectionObserver === 'function' && !reducedMotion.matches) {
+  featuredPrice.dataset.intro = 'ready';
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry.intersectionRatio < 0.4 || featuredPrice.dataset.intro !== 'ready') return;
+    observer.disconnect();
+    if (reducedMotion.matches) {
+      delete featuredPrice.dataset.intro;
+    } else {
+      featuredPrice.dataset.intro = 'shown';
+    }
+  }, { threshold: 0.4 });
+  observer.observe(featuredPrice);
+  featuredPrice.addEventListener('animationend', (event) => {
+    if (event.animationName === 'price-reveal') delete featuredPrice.dataset.intro;
+  });
+  featuredPrice.closest('.plan-card').addEventListener('focusin', () => {
+    observer.disconnect();
+    delete featuredPrice.dataset.intro;
+  }, { once: true });
+}
+byId('coupon-link').addEventListener('click', (event) => {
+  if (!state.order) {
+    couponField.value = coupon.code;
+    applyCoupon();
+  } else {
+    event.preventDefault();
+  }
+  updateEnrollmentFocus();
+});
+planField.addEventListener('change', updatePlan);
+byId('fill-sample').addEventListener('click', () => {
+  byId('name').value = 'Ana Exemplo';
+  byId('email').value = 'ana@example.com';
+  phone.value = '(11) 90000-0000';
+  phone.setCustomValidity('');
+  demoMessage.textContent = 'Dados de teste preenchidos.';
+});
+phone.addEventListener('input', () => phone.setCustomValidity(''));
+couponField.addEventListener('input', () => {
+  appliedCoupon = false;
+  showCouponMessage();
+  renderSummary();
+});
+couponField.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  applyCoupon();
+});
+byId('apply-coupon').addEventListener('click', applyCoupon);
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (state.order) return;
+  if (!/^\d{10,11}$/.test(phone.value.replace(/[\s().-]/g, ''))) {
+    phone.setCustomValidity('Informe o DDD e um número de telefone com 8 ou 9 dígitos.');
+    phone.reportValidity();
+    return;
+  }
+  const plan = selectedPlan();
+  const discount = appliedCoupon ? couponDiscount(plan.price) : 0;
+  saveState({
+    ...state,
+    order: {
+      id: plan.id, name: plan.name, days: plan.days, price: plan.price,
+      discount, method: new FormData(form).get('method'), status: 'pending',
+    },
+  });
+  demoMessage.textContent = '';
+  renderPayment();
+  paymentTitle.focus();
+});
+byId('approve-payment').addEventListener('click', () => finishPayment('approved'));
+byId('decline-payment').addEventListener('click', () => finishPayment('declined'));
+byId('retry-payment').addEventListener('click', () => returnToForm());
+byId('new-enrollment').addEventListener('click', () => returnToForm({ clearFields: true }));
+byId('reset-demo').addEventListener('click', () => {
+  returnToForm({ clearFields: true, reset: true });
+  demoMessage.textContent = 'Demonstração reiniciada. Você pode usar o cupom novamente.';
+});
+window.addEventListener('storage', (event) => {
+  if (event.key !== storageKey && event.key !== null) return;
+  state = readState();
+  if (plans.some(({ id }) => id === state.order?.id)) planField.value = state.order.id;
+  if (state.hasEnrollment || state.redeemed) {
+    appliedCoupon = false;
+    if (couponField.value) showCouponMessage('Este cupom é exclusivo para a primeira matrícula.', 'error');
+  }
+  renderPayment();
+});
+
+renderPayment();

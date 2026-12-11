@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Conheça a estrutura e os planos da HIGH e experimente a matrícula online.">
+  <title>HIGH Academia | Estrutura, planos e matrícula</title>
+  <link rel="icon" href="assets/high.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/hero.webp" as="image">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="hero.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <header class="site-header">
+    <nav class="shell nav" aria-label="Navegação principal">
+      <a class="brand" href="#inicio" aria-label="HIGH, início"><span class="brand-mark" aria-hidden="true"></span>HIGH<span class="brand-dot" aria-hidden="true"></span></a>
+      <div class="nav-links">
+        <a href="#estrutura">Estrutura</a>
+        <a href="#planos">Planos</a>
+      </div>
+      <a class="button button-small" href="#matricula">Matricule-se</a>
+    </nav>
+  </header>
+  <main id="conteudo" tabindex="-1">
+    <section id="inicio" class="hero" aria-labelledby="hero-title">
+      <video class="hero-image" id="hero-video" poster="assets/hero.webp" data-src="assets/hero.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+      <div class="shell hero-content">
+        <div class="hero-copy">
+          <h1 id="hero-title">Seu treino.<br>Seu ritmo.</h1>
+          <p>Musculação, cardio e funcional em um só espaço. Escolha quanto tempo quer treinar com a HIGH.</p>
+          <a class="button" href="#planos">Ver planos</a>
+        </div>
+        <div class="hero-media">
+          <span class="hero-note">Cena ilustrativa</span>
+          <button id="hero-playback" class="hero-playback" type="button" hidden>Reproduzir vídeo</button>
+        </div>
+      </div>
+    </section>
+    <section id="estrutura" class="section shell" aria-labelledby="structure-title">
+      <div class="section-heading">
+        <h2 id="structure-title">Conheça a estrutura</h2>
+        <p>Ambientes ilustrativos da HIGH.</p>
+      </div>
+      <div class="gallery">
+        <figure class="space-card">
+          <img src="assets/musculacao.webp" loading="lazy" alt="Halteres e estruturas para treino de força.">
+          <figcaption><h3>Musculação</h3><p>Pesos livres, máquinas e espaço para treino de força.</p></figcaption>
+        </figure>
+        <figure class="space-card">
+          <img src="assets/cardio.webp" loading="lazy" alt="Esteiras alinhadas junto às janelas.">
+          <figcaption><h3>Cardio</h3><p>Esteiras para aquecer e treinar resistência.</p></figcaption>
+        </figure>
+        <figure class="space-card">
+          <img src="assets/funcional.webp" loading="lazy" alt="Área aberta de treino com kettlebells e cordas.">
+          <figcaption><h3>Treino funcional</h3><p>Área livre com cordas e kettlebells para exercícios em circuito.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="planos" class="section plans-section" aria-labelledby="plans-title">
+      <div class="shell">
+        <div class="section-heading">
+          <h2 id="plans-title">Escolha seu plano</h2>
+          <p>Valores fictícios para a demonstração.</p>
+        </div>
+        <div class="coupon-strip">
+          <div class="coupon-content">
+            <div>
+              <h3 id="coupon-pitch"></h3>
+              <p>Use o cupom <strong id="coupon-code"></strong> ao se matricular.</p>
+            </div>
+            <a id="coupon-link" class="button button-outline" href="#matricula">Usar cupom na matrícula</a>
+          </div>
+        </div>
+        <div id="plan-cards" class="plans"></div>
+      </div>
+    </section>
+    <section id="matricula" class="section shell enrollment" aria-labelledby="enrollment-title">
+      <div class="section-heading">
+        <h2 id="enrollment-title" tabindex="-1">Matricule-se</h2>
+        <p>Use dados fictícios e experimente o cadastro e o pagamento de teste.</p>
+      </div>
+      <div class="enrollment-grid">
+        <form id="enrollment-form" class="panel">
+          <fieldset id="form-fields">
+            <legend>Dados da matrícula</legend>
+            <div class="field">
+              <label for="plan">Plano</label>
+              <select id="plan" name="plan" required></select>
+            </div>
+            <button id="fill-sample" type="button" class="text-button">Preencher com dados de teste</button>
+            <div class="field">
+              <label for="name">Nome completo</label>
+              <input id="name" name="name" autocomplete="off" required maxlength="100">
+            </div>
+            <div class="contact-fields">
+              <div class="field">
+                <label for="email">E-mail</label>
+                <input id="email" name="email" type="email" autocomplete="off" required maxlength="120">
+              </div>
+              <div class="field">
+                <label for="phone">Celular</label>
+                <input id="phone" name="phone" type="tel" autocomplete="off" required maxlength="24" aria-describedby="phone-help">
+                <small id="phone-help">Inclua o DDD.</small>
+              </div>
+            </div>
+            <div class="field">
+              <label for="coupon">Cupom <span class="muted">(opcional)</span></label>
+              <div class="coupon-field">
+                <input id="coupon" name="coupon" maxlength="32" autocapitalize="characters" autocomplete="off" aria-describedby="coupon-message">
+                <button id="apply-coupon" type="button" class="button button-outline">Aplicar</button>
+              </div>
+              <p id="coupon-message" class="field-message" role="status"></p>
+            </div>
+            <fieldset class="payment-methods">
+              <legend>Forma de pagamento</legend>
+              <label class="radio"><input type="radio" name="method" value="pix" required checked> Pix de teste</label>
+              <label class="radio"><input type="radio" name="method" value="cartao" required> Cartão de teste</label>
+            </fieldset>
+            <button class="button submit" type="submit">Simular pagamento</button>
+          </fieldset>
+        </form>
+        <aside class="panel summary" aria-labelledby="summary-title">
+          <h3 id="summary-title">Resumo do plano</h3>
+          <p id="summary-plan" class="summary-plan"></p>
+          <p id="summary-duration" class="muted"></p>
+          <dl class="totals">
+            <div><dt>Preço original</dt><dd id="summary-price"></dd></div>
+            <div><dt>Desconto</dt><dd id="summary-discount"></dd></div>
+            <div class="total"><dt>Total a pagar</dt><dd id="summary-total"></dd></div>
+          </dl>
+        </aside>
+        <section id="payment" class="panel payment" aria-labelledby="payment-title" hidden>
+          <h3 id="payment-title" tabindex="-1"></h3>
+          <p id="payment-detail" role="status"></p>
+          <dl id="membership" class="membership" hidden>
+            <div><dt>Matrícula</dt><dd id="membership-number"></dd></div>
+            <div><dt>Válida até</dt><dd id="membership-end"></dd></div>
+          </dl>
+          <div id="pending-actions" class="payment-actions" hidden>
+            <button id="approve-payment" class="button" type="button">Simular aprovação</button>
+            <button id="decline-payment" class="button button-outline" type="button">Simular recusa</button>
+          </div>
+          <button id="retry-payment" class="button" type="button" hidden>Tentar novamente</button>
+          <button id="new-enrollment" class="button button-outline" type="button" hidden>Simular outra matrícula</button>
+        </section>
+        <button id="reset-demo" class="text-button reset" type="button">Reiniciar demonstração</button>
+        <p id="demo-message" class="demo-message" role="status"></p>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a class="brand" href="#inicio" aria-label="HIGH, início"><span class="brand-mark" aria-hidden="true"></span>HIGH<span class="brand-dot" aria-hidden="true"></span></a>
+      <p>Prévia da HIGH Academia · Matrículas e pagamentos simulados</p>
+    </div>
+  </footer>
+</body>
+</html>
