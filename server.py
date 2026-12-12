@@ -1,11 +1,14 @@
+import hashlib
 import hmac
 import os
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import timedelta
 from ipaddress import IPv4Address
 from pathlib import Path
+from threading import BoundedSemaphore
 
 import click
 import pg8000.dbapi as pg
@@ -38,6 +41,8 @@ app.config.update(
 TEST_PAYMENTS = os.getenv('HIGH_ENABLE_TEST_PAYMENTS') == '1'
 DUMMY_HASH = generate_password_hash(secrets.token_urlsafe(32))
 MAIL_ERRORS = (OSError, ValueError, KeyError)
+password_reset_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix='password-mail')
+password_reset_slots = BoundedSemaphore(16)
 
 
 @contextmanager
@@ -69,8 +74,10 @@ def require_same_origin_json():
 
 @app.after_request
 def avoid_caching_account_data(response):
-    if request.path.startswith('/api/'):
+    if request.path.startswith('/api/') or request.path == '/recuperar-senha.html':
         response.headers['Cache-Control'] = 'no-store'
+    if request.path == '/recuperar-senha.html':
+        response.headers['Referrer-Policy'] = 'no-referrer'
     return response
 
 
@@ -228,8 +235,8 @@ def queue_welcome(cursor, account, order):
 def current_account(cursor, role=None):
     cursor.execute('''
         SELECT id, email, display_name, role, student_id, unit_id
-        FROM web_accounts WHERE id = %s AND is_active
-    ''', (session.get('account_id'),))
+        FROM web_accounts WHERE id = %s AND session_version = %s AND is_active
+    ''', (session.get('account_id'), session.get('account_version', 0)))
     row = cursor.fetchone()
     if not row:
         return None
@@ -239,10 +246,11 @@ def current_account(cursor, role=None):
     return account
 
 
-def start_session(account_id):
+def start_session(account_id, version=0):
     session.clear()
     session.permanent = True
     session['account_id'] = account_id
+    session['account_version'] = version
 
 
 @app.get('/')
@@ -291,12 +299,12 @@ def login():
     role = field(data, 'role', 12)
     with transaction() as cursor:
         cursor.execute('''
-            SELECT id, password_hash FROM web_accounts WHERE email = %s AND role = %s AND is_active
+            SELECT id, password_hash, session_version FROM web_accounts WHERE email = %s AND role = %s AND is_active
         ''', (email, role))
         row = cursor.fetchone()
     if not check_password_hash(row[1] if row else DUMMY_HASH, password) or not row:
         abort(401, 'E-mail ou senha inválidos para este tipo de acesso.')
-    start_session(row[0])
+    start_session(row[0], row[2])
     if role == 'aluno':
         deliver_welcome(row[0])
     return jsonify(role=role)
@@ -306,6 +314,91 @@ def login():
 def logout():
     session.clear()
     return '', 204
+
+
+def reset_token_hash(token):
+    return hashlib.sha256(token.encode('ascii')).hexdigest()
+
+
+def issue_password_reset(email, role, base_url):
+    token = secrets.token_urlsafe(32)
+    try:
+        with transaction() as cursor:
+            cursor.execute('''
+                SELECT id FROM web_accounts WHERE email = %s AND role = %s AND is_active FOR UPDATE
+            ''', (email, role))
+            account = cursor.fetchone()
+            if not account:
+                return
+            cursor.execute('''
+                INSERT INTO password_resets (account_id, token_hash, requested_at, expires_at)
+                VALUES (%s, %s, now(), now() + interval '30 minutes')
+                ON CONFLICT (account_id) DO UPDATE SET token_hash = excluded.token_hash,
+                    requested_at = excluded.requested_at, expires_at = excluded.expires_at
+                WHERE password_resets.requested_at <= now() - interval '60 seconds'
+                RETURNING account_id
+            ''', (account[0], reset_token_hash(token)))
+            if not cursor.fetchone():
+                return
+        query = '?perfil=equipe' if role == 'equipe' else ''
+        link = f'{base_url}/recuperar-senha.html{query}#token={token}'
+        send_email(email, 'Redefinição de senha | HIGH Academia',
+                   f'Para criar uma nova senha, acesse este link:\n{link}\n\n'
+                   'O link vale por 30 minutos e pode ser usado uma vez.\n'
+                   'Se você não solicitou a alteração, ignore este e-mail.')
+    except (*MAIL_ERRORS, pg.Error) as error:
+        app.logger.warning('Falha no envio da recuperação de senha (%s)', type(error).__name__)
+
+
+@app.post('/api/senha/solicitar')
+def request_password_reset():
+    data = incoming_data()
+    email = field(data, 'email', 120).lower()
+    role = field(data, 'role', 12)
+    if not valid_email(email) or role not in ('aluno', 'equipe'):
+        abort(400, 'Informe um e-mail válido e escolha a área de acesso.')
+    base_url = (os.getenv('HIGH_PUBLIC_URL') or request.host_url).rstrip('/')
+    if password_reset_slots.acquire(blocking=False):
+        try:
+            task = password_reset_pool.submit(issue_password_reset, email, role, base_url)
+        except RuntimeError:
+            password_reset_slots.release()
+            raise
+        task.add_done_callback(lambda _task: password_reset_slots.release())
+    return jsonify(accepted=True), 202
+
+
+@app.post('/api/senha/redefinir')
+def reset_password():
+    data = incoming_data()
+    token = field(data, 'token', 43)
+    password = field(data, 'password', 128, strip=False)
+    confirmation = field(data, 'passwordConfirmation', 128, strip=False)
+    if len(password) < 8 or password != confirmation:
+        abort(400, 'Use pelo menos 8 caracteres e confirme a mesma senha.')
+    invalid_link = 'O link expirou ou já foi usado. Solicite outro para redefinir sua senha.'
+    if not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+        abort(422, invalid_link)
+    digest = reset_token_hash(token)
+    with transaction() as cursor:
+        cursor.execute('''
+            SELECT a.id, a.role FROM web_accounts a JOIN password_resets r ON r.account_id = a.id
+            WHERE r.token_hash = %s AND r.expires_at > now() AND a.is_active FOR UPDATE OF a
+        ''', (digest,))
+        account = cursor.fetchone()
+        if not account:
+            abort(422, invalid_link)
+        cursor.execute('''
+            DELETE FROM password_resets WHERE account_id = %s AND token_hash = %s AND expires_at > now()
+            RETURNING account_id
+        ''', (account[0], digest))
+        if not cursor.fetchone():
+            abort(422, invalid_link)
+        cursor.execute('''
+            UPDATE web_accounts SET password_hash = %s, session_version = session_version + 1 WHERE id = %s
+        ''', (generate_password_hash(password), account[0]))
+    session.clear()
+    return jsonify(role=account[1])
 
 
 def coupon_for_plan(cursor, code, plan_id, student_id):
@@ -443,7 +536,8 @@ def enroll():
         order = demo_order(cursor, student_id=student_id, enrollment_id=enrollment_id)
         if new_account:
             queue_welcome(cursor, account, order)
-    start_session(account['id'])
+    if new_account:
+        start_session(account['id'])
     welcome_sent = deliver_welcome(account['id']) if new_account else None
     return jsonify(order=order, account=account, welcomeEmailSent=welcome_sent), 201
 

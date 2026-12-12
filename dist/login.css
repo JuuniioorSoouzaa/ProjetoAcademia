@@ -78,6 +78,11 @@
 .access-status:not(:empty) { margin-top: .9rem; color: var(--cyan); }
 .access-help { border-top: 1px solid var(--rule); margin-top: 1.4rem; padding-top: 1rem; color: var(--muted); }
 .access-help a { color: var(--white); }
+.access-recovery { display: inline-block; margin-bottom: 1rem; color: var(--cyan); font-weight: 700; }
+.recovery-layout { max-width: 35rem; padding-block: clamp(1.5rem, 6vw, 4.5rem); }
+.recovery-intro { margin-bottom: 1.25rem; }
+.recovery-status:empty { display: none; }
+.recovery-status:not(:empty) { margin-block: 1rem 0; }
 
 .account-page h1 { font: 700 clamp(2.75rem, 5vw, 4.5rem)/.95 var(--heading); }
 .account-page [role="status"]:not(:empty) { color: var(--muted); margin-bottom: 1rem; }

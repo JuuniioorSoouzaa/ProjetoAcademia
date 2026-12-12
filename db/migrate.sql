@@ -43,4 +43,11 @@ SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '005') AS applied
     INSERT INTO schema_migrations (version) VALUES ('005');
 \endif
 
+SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '006') AS applied \gset
+\if :applied
+\else
+    \ir migrations/006_password_resets.sql
+    INSERT INTO schema_migrations (version) VALUES ('006');
+\endif
+
 COMMIT;

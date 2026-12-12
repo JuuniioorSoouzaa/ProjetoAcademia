@@ -15,6 +15,7 @@ if (staffLogin) {
   document.querySelector('#student-profile').removeAttribute('aria-current');
   document.querySelector('#staff-profile').setAttribute('aria-current', 'page');
   document.querySelector('#student-help').hidden = true;
+  document.querySelector('#forgot-password').href = 'recuperar-senha.html?perfil=equipe';
 }
 
 toggle.addEventListener('click', () => {
