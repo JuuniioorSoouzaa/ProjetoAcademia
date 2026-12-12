@@ -1,33 +1,35 @@
 # HIGH Academia
 
-O site em `dist/` usa a API Flask de `server.py` para cadastrar alunos, consultar o catálogo e gravar matrículas e pagamentos de teste no PostgreSQL.
+Versão beta do site e do sistema de matrícula da HIGH Academia. O Flask serve o site e a API. O PostgreSQL armazena as contas e as matrículas. O Mailpit recebe os e-mails no ambiente de teste.
 
-- **Planos, unidades e cupom** são consultados no PostgreSQL quando o site é servido pela API. `dist/catalog.js` é o catálogo usado na prévia estática. Os valores ficam em centavos.
-- **Identidade e conteúdo** ficam em `dist/index.html` e `dist/styles.css`. As imagens ilustrativas ficam em `dist/assets/`.
-- **Prévia estática**. Para visualizar a demonstração sem PostgreSQL, rode `python -m http.server 8765 --bind 127.0.0.1 --directory dist` com o servidor da API desligado. Essa prévia usa o navegador para simular a matrícula. Os logins funcionam com a API.
+## Funcionalidades
 
-## Banco de dados local
+- **Site público responsivo.** Apresenta a academia, os espaços de musculação, cardio e treino funcional, a galeria ilustrativa e um vídeo de capa com controle de pausa e suporte a movimento reduzido.
+- **Planos e unidades.** Exibe os planos Mensal e Trimestral e permite escolher **Un- Florianópolis** ou **Un-SaoJose** na matrícula. A API consulta o catálogo no PostgreSQL, calcula o preço e valida o cupom `HIGH10` de primeira matrícula.
+- **Cadastro e matrícula.** Coleta nome, celular, e-mail, confirmação de e-mail, CPF e senha. Exige CPF válido e único e confirma a posse do e-mail por código de seis dígitos. Guarda o plano, a unidade, o desconto e o estado da matrícula.
+- **Pagamentos de teste.** Simula Pix e cartão com estados pendente, aprovado e recusado. A aprovação registra a validade da matrícula. Uma tentativa recusada pode ser refeita com a unidade e o cupom já escolhidos.
+- **Área do Aluno.** Permite entrar, consultar as próprias matrículas, conferir valores, unidade e vencimento e retomar um pagamento de teste pendente.
+- **Painel da equipe.** Permite o acesso de funcionários e limita a consulta às matrículas da unidade vinculada à conta. As contas da equipe são criadas pelo comando administrativo.
+- **Recuperação de senha.** Atende alunos e funcionários com um link de uso único que expira em 30 minutos. Redefinir a senha encerra as sessões anteriores.
+- **E-mails.** Envia código de confirmação, boas-vindas com detalhes do plano e link de recuperação. O Mailpit recebe os e-mails de teste. A HIGH pode configurar um provedor SMTP para entregas externas e reenviar boas-vindas pendentes por comando administrativo.
+- **Banco de dados, testes e restauração.** Usa PostgreSQL 17 com migrações versionadas, testes de cadastro e recuperação e um script que valida a restauração de um backup em uma base separada.
+- **Desenvolvimento e demonstração.** Inclui configuração local via Docker Compose, consulta pelo DBeaver, acesso de teste pelo Android na mesma rede e uma prévia estática do site.
 
-O PostgreSQL guarda alunos, contas, planos, unidades, cupons, matrículas e pagamentos. As migrações cadastram os planos Mensal e Trimestral, as unidades Un- Florianópolis e Un-SaoJose e o cupom `HIGH10`. Contas de alunos criadas pelo formulário exigem CPF válido e confirmação de e-mail. A migração preserva as contas e matrículas antigas.
+## Estado da beta
 
-Com o Docker Desktop aberto, execute na raiz do repositório. O primeiro comando gera a senha local no `.env` se o arquivo ainda não existir.
+A matrícula persistente e as áreas de acesso estão disponíveis no ambiente de desenvolvimento. Pix e cartão são simulados. O lançamento depende do domínio com HTTPS, do SMTP da HIGH e da integração com um provedor de pagamento real. Os passos de preparação estão no [guia de operação](docs/operacao.md#preparação-para-publicação).
+
+A branch `main` reúne o desenvolvimento e a documentação de referência. A branch `Beta-High-Academy` marca a versão validada para demonstração no ambiente de teste.
+
+## Executar no Windows
+
+Abra o Docker Desktop e um PowerShell na raiz do projeto. O ambiente local foi validado com Python 3.15, Docker Compose e PostgreSQL 17.
 
 ```powershell
-if (-not (Test-Path .env)) {
-    $password = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-    "HIGH_DB_PASSWORD=$password" | Set-Content -LiteralPath .env -Encoding ascii
+if (-not (Test-Path -LiteralPath .env)) {
+    $dbPassword = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+    Set-Content -LiteralPath .env -Value "HIGH_DB_PASSWORD=$dbPassword" -Encoding ascii
 }
-docker compose up -d --wait db mailpit
-docker compose exec -T db psql -X -U high_academia -d high_academia -f /db/migrate.sql
-```
-
-O banco e o usuário locais se chamam `high_academia`. A conexão fica em `127.0.0.1:5433`, com a senha do `.env`. O volume do Docker preserva os dados entre reinícios. Rode o último comando novamente para aplicar futuras migrações registradas em `db/migrate.sql`. As versões já aplicadas são registradas em `schema_migrations`.
-
-## Site e API no ambiente local
-
-Depois de aplicar as migrações, execute na mesma pasta:
-
-```powershell
 if (-not (Select-String -LiteralPath .env -Pattern '^HIGH_SESSION_SECRET=' -Quiet)) {
     $sessionSecret = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     Add-Content -LiteralPath .env -Value "HIGH_SESSION_SECRET=$sessionSecret" -Encoding ascii
@@ -35,70 +37,45 @@ if (-not (Select-String -LiteralPath .env -Pattern '^HIGH_SESSION_SECRET=' -Quie
 if (-not (Select-String -LiteralPath .env -Pattern '^HIGH_ENABLE_TEST_PAYMENTS=' -Quiet)) {
     Add-Content -LiteralPath .env -Value 'HIGH_ENABLE_TEST_PAYMENTS=1' -Encoding ascii
 }
+
+docker compose up -d --wait db mailpit
+docker compose exec -T db psql -X -U high_academia -d high_academia -f /db/migrate.sql
+
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m flask --app server run --host 127.0.0.1 --port 8765
 ```
 
-Abra `http://127.0.0.1:8765/`. Use dados fictícios. Na primeira matrícula, repita o e-mail, peça o código e confirme-o antes de cadastrar o CPF e a senha. O código tem seis dígitos, vale por 10 minutos e permite cinco tentativas. Ao concluir o cadastro, a API grava a matrícula pendente e envia as boas-vindas com o plano, a unidade, o valor e o link para a Área do aluno. **Simular aprovação** grava o pagamento de teste e ativa a matrícula demonstrativa.
+Abra o [site local](http://127.0.0.1:8765/) e o [Mailpit](http://127.0.0.1:8025/) no computador. Use dados fictícios na matrícula. Depois de enviar o código, abra a mensagem no Mailpit e digite os seis números no formulário. Ao concluir o cadastro, a matrícula fica pendente e as boas-vindas aparecem na mesma caixa de teste. Você pode aprovar ou recusar o pagamento na tela de demonstração.
 
-Para criar uma conta de funcionário, abra outra janela do PowerShell e execute um dos comandos. O terminal solicita nome, e-mail e senha. A conta enxerga apenas as matrículas da unidade indicada.
+Se o `.env` já existir, mantenha a senha correspondente ao banco local. O volume do PostgreSQL preserva os dados após parar e iniciar o container.
 
-```powershell
-.\.venv\Scripts\python.exe -m flask --app server criar-funcionario florianopolis
-.\.venv\Scripts\python.exe -m flask --app server criar-funcionario sao-jose
-```
+## Catálogo de demonstração
 
-O servidor de desenvolvimento escuta apenas na máquina local. Defina `HIGH_ENABLE_TEST_PAYMENTS=0` no `.env` e reinicie a API para desativar a criação e o processamento de pagamentos de teste. Para aceitar pagamentos reais, será necessário configurar um provedor e integrar a confirmação de cobrança.
+| Plano | Duração | Valor |
+| --- | --- | --- |
+| Mensal | 30 dias | R$ 119,90 |
+| Trimestral | 90 dias | R$ 299,90 |
 
-## E-mails
+Os dois planos estão disponíveis para **Un- Florianópolis** e **Un-SaoJose**. O cupom `HIGH10` dá 10% de desconto na primeira matrícula elegível. O Mensal fica por **R$ 107,91**. Com a API, o catálogo vem do PostgreSQL. A prévia estática usa [`dist/catalog.js`](dist/catalog.js).
 
-No ambiente local, o Mailpit recebe os códigos e as boas-vindas enviados pela API. Abra `http://127.0.0.1:8025/` no computador para consultá-los. O Mailpit guarda as mensagens para teste sem entregá-las a caixas externas.
+## Documentação
 
-Para enviar e-mails para caixas reais, configure o servidor e o remetente autorizados pelo seu provedor no `.env`. Defina `HIGH_SMTP_HOST`, `HIGH_SMTP_PORT`, `HIGH_SMTP_SECURITY` (`starttls` ou `ssl`), `HIGH_SMTP_USER`, `HIGH_SMTP_PASSWORD` e `HIGH_SMTP_FROM`. Para usar o endereço definitivo da Área do aluno nas mensagens, informe a URL base em `HIGH_PUBLIC_URL`. Reinicie a API após mudar a configuração.
-
-Se a entrega das boas-vindas falhar, a conta já confirmada continua disponível. A API tenta enviar novamente quando o aluno entra. Também é possível reenviar as mensagens pendentes no PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe -m flask --app server reenviar-boas-vindas
-```
-
-| Rota | Uso |
+| Arquivo | Conteúdo |
 | --- | --- |
-| `GET /api/catalogo` | Busca planos, unidades e cupom. |
-| `GET /api/sessao` e `POST /api/sessao` | Consulta a sessão e autentica o aluno ou a equipe. |
-| `POST /api/sair` | Encerra a sessão. |
-| `POST /api/verificacao-email` | Envia o código ao endereço informado e repetido no formulário. |
-| `POST /api/verificacao-email/confirmar` | Confirma o código na sessão que o solicitou. |
-| `POST /api/matriculas` | Cria o cadastro e a matrícula pendente. |
-| `GET /api/matriculas/pendente` | Recupera um pagamento pendente da conta. |
-| `GET /api/matriculas/<id>` | Recupera os detalhes de uma matrícula de teste da conta. |
-| `POST /api/matriculas/<id>/pagamento-teste` | Registra aprovação ou recusa de teste. |
-| `GET /api/painel` | Retorna as matrículas visíveis à conta autenticada. |
+| [Notas de atualização](CHANGELOG.md) | Histórico da primeira prévia até a recuperação de senha e a verificação de restauração. |
+| [Modelo de notas de atualização](docs/modelo-notas-de-atualizacao.md) | Estrutura reutilizável para registrar a próxima entrega. |
+| [Operação local e preparação para publicação](docs/operacao.md) | Android, DBeaver, Mailpit, SMTP, equipe, testes e preparação da VPS. |
+| [API e banco de dados](docs/api-e-banco.md) | Rotas, regras de negócio, tabelas e migrações. |
 
-## Testes do cadastro
+## Estrutura do repositório
 
-A suíte de testes usa um banco PostgreSQL temporário e substitui o envio SMTP em cada teste para conferir validação, expiração, tentativas de código e reenvio. Execute no PowerShell:
-
-```powershell
-$env:HIGH_DB_NAME = 'high_academia_test_' + [Guid]::NewGuid().ToString('N').Substring(0, 10)
-docker compose exec -T db createdb -U high_academia $env:HIGH_DB_NAME
-if ($LASTEXITCODE -ne 0) { throw 'Não foi possível criar o banco de teste.' }
-try {
-    docker compose exec -T db psql -X -U high_academia -d $env:HIGH_DB_NAME -f /db/migrate.sql
-    if ($LASTEXITCODE -ne 0) { throw 'Falha ao migrar o banco de teste.' }
-    .\.venv\Scripts\python.exe -m unittest discover -s tests -v
-    if ($LASTEXITCODE -ne 0) { throw 'A suíte de testes falhou.' }
-} finally {
-    docker compose exec -T db dropdb -U high_academia $env:HIGH_DB_NAME
-    Remove-Item Env:HIGH_DB_NAME
-}
-```
-
-## Imagens
-
-O ImageGen integrado gerou as fotografias ilustrativas. Os arquivos finais são `hero.webp`, `musculacao.webp`, `cardio.webp` e `funcional.webp`, em `dist/assets/`.
-
-- **Capa**. Fotografia horizontal e realista de uma academia brasileira contemporânea ao entardecer, com barras de treino, halteres, concreto grafite, iluminação ciano e a parte esquerda em sombra para o título.
-- **Vídeo da capa**. `hero.mp4` anima a foto de abertura com aproximação e recuo suaves em um loop de oito segundos. `hero.webp` é a capa estática. O botão permite pausar e reproduzir o vídeo.
-- **Galeria**. Três fotografias realistas de ambientes da mesma academia, com pesos livres, esteiras voltadas para as janelas e área funcional com kettlebells e cordas.
+| Caminho | Conteúdo |
+| --- | --- |
+| [`dist/`](dist/) | Site, formulários, login, painéis, catálogo da prévia e recursos visuais. |
+| [`server.py`](server.py) | API Flask, autenticação e matrícula. |
+| [`email_delivery.py`](email_delivery.py) | Integração SMTP para confirmação de e-mail, boas-vindas e recuperação de senha. |
+| [`db/`](db/) | Instalação e atualização do esquema PostgreSQL. |
+| [`tests/`](tests/) | Testes de integração de cadastro e recuperação em um banco isolado. |
+| [`scripts/testar_restauracao.py`](scripts/testar_restauracao.py) | Cria um backup temporário e verifica a restauração em uma base separada. |
+| [`compose.yaml`](compose.yaml) | Serviços locais do PostgreSQL e do Mailpit. |
