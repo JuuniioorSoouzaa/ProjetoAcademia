@@ -1,4 +1,5 @@
-import { plans, coupon } from './catalog.js';
+import * as previewCatalog from './catalog.js';
+import { api } from './api.js';
 
 const byId = (id) => document.getElementById(id);
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -9,14 +10,99 @@ const couponDiscount = (price) => Math.round(price * coupon.percent / 100);
 const storageKey = 'high-enrollment-demo-v1';
 const form = byId('enrollment-form');
 const planField = byId('plan');
+const unitField = byId('unit');
 const couponField = byId('coupon');
 const couponMessage = byId('coupon-message');
 const phone = byId('phone');
 const paymentPanel = byId('payment');
 const paymentTitle = byId('payment-title');
 const demoMessage = byId('demo-message');
+const formFields = byId('form-fields');
+const passwordField = byId('enrollment-password');
+const orderKey = 'high-api-enrollment-id';
+let catalog = previewCatalog;
+let connected = false;
+let previewMode = false;
+let account = null;
+let initialSession = null;
+let savedOrder = null;
+try {
+  catalog = await api('catalogo');
+  connected = true;
+  initialSession = await api('sessao');
+  account = initialSession.account;
+  if (account?.role === 'aluno') {
+    const storedId = loadOrderId();
+    const getPendingOrder = () => api('matriculas/pendente');
+    const response = storedId
+      ? await api(`matriculas/${storedId}`).catch((error) => {
+        if (error.status !== 404) throw error;
+        storeOrderId();
+        return getPendingOrder();
+      })
+      : await getPendingOrder();
+    savedOrder = response.order;
+  }
+} catch (error) {
+  previewMode = !connected && error.status === 404;
+  if (!previewMode) demoMessage.textContent = 'O serviço de matrículas está indisponível. Atualize a página para tentar novamente.';
+}
+const { plans, units } = catalog;
+const coupon = catalog.coupon ?? { code: '', percent: 0, eligiblePlanIds: [] };
+const apiReady = connected && initialSession !== null;
 let appliedCoupon = false;
-let state = readState();
+let state = previewMode ? readState() : {
+  hasEnrollment: Boolean(initialSession?.hasEnrollment),
+  redeemed: false,
+  order: savedOrder,
+};
+
+function loadOrderId() {
+  try {
+    const savedId = sessionStorage.getItem(orderKey);
+    return /^\d+$/.test(savedId) ? savedId : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeOrderId(id) {
+  try {
+    if (id) sessionStorage.setItem(orderKey, id);
+    else sessionStorage.removeItem(orderKey);
+  } catch {
+    // Matrículas pendentes também são recuperadas diretamente da API.
+  }
+}
+
+function renderEnrollmentAccount() {
+  const studentFields = byId('student-fields');
+  const accountNote = byId('enrollment-account');
+  studentFields.hidden = Boolean(account);
+  studentFields.disabled = Boolean(account);
+  byId('enrollment-password-field').hidden = !connected;
+  passwordField.required = connected && !account;
+  byId('fill-sample').hidden = !previewMode;
+  byId('reset-demo').hidden = !previewMode;
+  accountNote.hidden = !account;
+  if (account?.role === 'aluno') {
+    accountNote.textContent = `Matrícula para ${account.name}. `;
+    const link = document.createElement('a');
+    link.href = 'conta.html';
+    link.textContent = 'Minha conta';
+    accountNote.append(link);
+  } else if (account?.role === 'equipe') {
+    demoMessage.textContent = 'Você está na conta da equipe. Saia pelo painel para cadastrar uma conta de aluno.';
+    const link = document.createElement('a');
+    link.href = 'conta.html?perfil=equipe';
+    link.textContent = 'Abrir painel da equipe';
+    accountNote.append(link);
+  }
+  formFields.disabled = !plans.length || (!apiReady && !previewMode) || account?.role === 'equipe'
+    || (connected && !catalog.testPayments);
+  if (apiReady && !catalog.testPayments) demoMessage.textContent = 'As matrículas de teste estão temporariamente desativadas.';
+  if (apiReady && !plans.length) demoMessage.textContent = 'Nenhum plano está disponível no momento.';
+}
 
 function readState() {
   try {
@@ -30,6 +116,7 @@ function readState() {
 
 function saveState(nextState) {
   state = nextState;
+  if (!previewMode) return;
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
   } catch {
@@ -67,7 +154,7 @@ function createPlanCard(plan) {
     originalPrice.append(originalLabel, originalAmount);
     const terms = document.createElement('p');
     terms.className = 'plan-price-terms';
-    terms.textContent = `Na primeira matrícula com ${coupon.code}`;
+    terms.textContent = coupon.firstEnrollmentOnly ? `Na primeira matrícula com ${coupon.code}` : `Com o cupom ${coupon.code}`;
     pricing.append(originalPrice, terms);
   }
   const description = document.createElement('p');
@@ -82,7 +169,7 @@ function createPlanCard(plan) {
     if (!state.order) {
       planField.value = plan.id;
       updatePlan();
-      if (featuredOffer && !state.hasEnrollment && !state.redeemed) {
+      if (featuredOffer && (!coupon.firstEnrollmentOnly || (!state.hasEnrollment && !state.redeemed))) {
         couponField.value = coupon.code;
         applyCoupon();
       }
@@ -122,7 +209,7 @@ function applyCoupon() {
     showCouponMessage('Digite o código do cupom.', 'error');
   } else if (enteredCode !== coupon.code.toUpperCase()) {
     showCouponMessage('Cupom inválido. Confira o código e tente novamente.', 'error');
-  } else if (state.hasEnrollment || state.redeemed) {
+  } else if (coupon.firstEnrollmentOnly && (state.hasEnrollment || state.redeemed)) {
     showCouponMessage('Este cupom é exclusivo para a primeira matrícula.', 'error');
   } else if (!coupon.eligiblePlanIds.includes(planField.value)) {
     showCouponMessage('Este cupom não vale para o plano selecionado.', 'error');
@@ -136,9 +223,13 @@ function applyCoupon() {
 
 function renderSummary() {
   const plan = state.order ?? selectedPlan();
+  if (!plan) return;
+  const unitId = state.order ? state.order.unitId : unitField.value;
+  const unit = units.find(({ id }) => id === unitId);
   const discount = state.order?.discount ?? (appliedCoupon ? couponDiscount(plan.price) : 0);
   byId('summary-plan').textContent = plan.name;
   byId('summary-duration').textContent = `${plan.days} dias de acesso · Pagamento avulso`;
+  byId('summary-unit').textContent = state.order?.unitName ?? unit?.name ?? (state.order ? 'Não informada' : 'Escolha a unidade');
   byId('summary-price').textContent = money(plan.price);
   byId('summary-discount').textContent = discount ? `− ${money(discount)}` : money(0);
   byId('summary-total').textContent = money(plan.price - discount);
@@ -151,6 +242,7 @@ function renderPayment() {
   renderSummary();
   if (!order) return;
 
+  unitField.value = order.unitId ?? '';
   byId('pending-actions').hidden = order.status !== 'pending';
   byId('retry-payment').hidden = order.status !== 'declined';
   byId('new-enrollment').hidden = order.status !== 'approved';
@@ -167,14 +259,35 @@ function renderPayment() {
     paymentTitle.textContent = 'Matrícula ativa na demonstração';
     byId('payment-detail').textContent = `Pagamento aprovado via ${method.toLowerCase()}. A matrícula demonstrativa foi confirmada.`;
     byId('membership-number').textContent = order.number;
+    byId('membership-unit').textContent = byId('summary-unit').textContent;
     byId('membership-end').textContent = dateFormat.format(new Date(`${order.ends}T12:00:00Z`));
   }
+  if (connected && !catalog.testPayments) byId('pending-actions').hidden = true;
   paymentPanel.dataset.status = order.status;
 }
 
-function finishPayment(status) {
+async function finishPayment(status) {
   const order = state.order;
   if (order?.status !== 'pending') return;
+  if (apiReady) {
+    const actions = [...byId('pending-actions').querySelectorAll('button')];
+    if (actions.some((button) => button.disabled)) return;
+    actions.forEach((button) => { button.disabled = true; });
+    try {
+      const result = await api(`matriculas/${order.enrollmentId}/pagamento-teste`, { status });
+      state.order = result.order;
+      state.hasEnrollment ||= result.order.status === 'approved';
+      demoMessage.textContent = '';
+      renderPayment();
+      paymentTitle.focus();
+    } catch (error) {
+      demoMessage.textContent = error.message;
+      demoMessage.focus();
+    } finally {
+      actions.forEach((button) => { button.disabled = false; });
+    }
+    return;
+  }
   const updated = { ...order, status };
   if (status === 'approved') {
     const end = new Date(`${localDay.format(new Date())}T12:00:00Z`);
@@ -198,8 +311,11 @@ function returnToForm({ clearFields = false, reset = false } = {}) {
     if (!reset) planField.value = activePlan;
     appliedCoupon = false;
     showCouponMessage();
+  } else if (state.order?.couponCode) {
+    couponField.value = state.order.couponCode;
   }
   phone.setCustomValidity('');
+  if (connected) storeOrderId();
   saveState({ hasEnrollment: !reset && state.hasEnrollment, redeemed: !reset && state.redeemed, order: null });
   if (!clearFields && couponField.value.trim()) applyCoupon();
   renderPayment();
@@ -210,9 +326,13 @@ for (const plan of plans) {
   byId('plan-cards').append(createPlanCard(plan));
   planField.add(new Option(`${plan.name} · ${plan.days} dias`, plan.id));
 }
+for (const unit of units) unitField.add(new Option(unit.name, unit.id));
 if (plans.some(({ id }) => id === state.order?.id)) planField.value = state.order.id;
-byId('coupon-pitch').textContent = `${coupon.percent}% na primeira matrícula`;
+byId('coupon-pitch').textContent = coupon.firstEnrollmentOnly
+  ? `${coupon.percent}% na primeira matrícula` : `${coupon.percent}% de desconto`;
 byId('coupon-code').textContent = coupon.code;
+document.querySelector('.coupon-strip').hidden = !coupon.code;
+byId('enrollment-coupon-field').hidden = !coupon.code;
 const featuredPrice = document.querySelector('.plan-pricing-offer');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 if (featuredPrice && typeof IntersectionObserver === 'function' && !reducedMotion.matches) {
@@ -245,6 +365,7 @@ byId('coupon-link').addEventListener('click', (event) => {
   updateEnrollmentFocus();
 });
 planField.addEventListener('change', updatePlan);
+unitField.addEventListener('change', renderSummary);
 byId('fill-sample').addEventListener('click', () => {
   byId('name').value = 'Ana Exemplo';
   byId('email').value = 'ana@example.com';
@@ -264,21 +385,48 @@ couponField.addEventListener('keydown', (event) => {
   applyCoupon();
 });
 byId('apply-coupon').addEventListener('click', applyCoupon);
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (state.order) return;
-  if (!/^\d{10,11}$/.test(phone.value.replace(/[\s().-]/g, ''))) {
+  if (state.order || formFields.disabled) return;
+  if (!account && !/^\d{10,11}$/.test(phone.value.replace(/[\s().-]/g, ''))) {
     phone.setCustomValidity('Informe o DDD e um número de telefone com 8 ou 9 dígitos.');
     phone.reportValidity();
     return;
   }
   const plan = selectedPlan();
+  const fields = new FormData(form);
+  if (apiReady) {
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      const result = await api('matriculas', {
+        planId: plan.id, unitId: unitField.value, coupon: appliedCoupon ? coupon.code : '',
+        method: fields.get('method'), name: fields.get('name'), email: fields.get('email'),
+        phone: fields.get('phone'), password: passwordField.value,
+      });
+      state.order = result.order;
+      storeOrderId(result.order.enrollmentId);
+      account = result.account;
+      passwordField.value = '';
+      demoMessage.textContent = '';
+      renderEnrollmentAccount();
+      renderPayment();
+      paymentTitle.focus();
+    } catch (error) {
+      demoMessage.textContent = error.message;
+      demoMessage.focus();
+    } finally {
+      submit.disabled = false;
+    }
+    return;
+  }
   const discount = appliedCoupon ? couponDiscount(plan.price) : 0;
   saveState({
     ...state,
     order: {
-      id: plan.id, name: plan.name, days: plan.days, price: plan.price,
-      discount, method: new FormData(form).get('method'), status: 'pending',
+      id: plan.id, name: plan.name, days: plan.days, price: plan.price, unitId: unitField.value,
+      discount, method: fields.get('method'), status: 'pending',
     },
   });
   demoMessage.textContent = '';
@@ -294,6 +442,7 @@ byId('reset-demo').addEventListener('click', () => {
   demoMessage.textContent = 'Demonstração reiniciada. Você pode usar o cupom novamente.';
 });
 window.addEventListener('storage', (event) => {
+  if (!previewMode) return;
   if (event.key !== storageKey && event.key !== null) return;
   state = readState();
   if (plans.some(({ id }) => id === state.order?.id)) planField.value = state.order.id;
@@ -304,4 +453,5 @@ window.addEventListener('storage', (event) => {
   renderPayment();
 });
 
+renderEnrollmentAccount();
 renderPayment();

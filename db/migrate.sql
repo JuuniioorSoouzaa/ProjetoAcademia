@@ -22,4 +22,18 @@ SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '002') AS applied
     INSERT INTO schema_migrations (version) VALUES ('002');
 \endif
 
+SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '003') AS applied \gset
+\if :applied
+\else
+    \ir migrations/003_units.sql
+    INSERT INTO schema_migrations (version) VALUES ('003');
+\endif
+
+SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '004') AS applied \gset
+\if :applied
+\else
+    \ir migrations/004_web_accounts.sql
+    INSERT INTO schema_migrations (version) VALUES ('004');
+\endif
+
 COMMIT;

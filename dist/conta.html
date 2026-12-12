@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Minha conta | HIGH Academia</title>
+  <link rel="icon" href="assets/high.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="login.css">
+  <script type="module" src="conta.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <header class="site-header">
+    <nav class="shell access-header" aria-label="Navegação principal">
+      <a class="brand" href="index.html" aria-label="HIGH, início"><span class="brand-mark" aria-hidden="true"></span>HIGH<span class="brand-dot" aria-hidden="true"></span></a>
+      <button class="button button-small button-outline" type="button" id="sign-out" hidden>Sair</button>
+    </nav>
+  </header>
+  <main id="conteudo" class="shell section account-page" tabindex="-1">
+    <div class="section-heading">
+      <h1 id="account-title">Minha conta</h1>
+      <p id="account-description"></p>
+    </div>
+    <p id="account-status" role="status">Carregando matrículas…</p>
+    <section class="panel account-enrollments" id="account-enrollments" hidden aria-labelledby="enrollments-title">
+      <h2 id="enrollments-title">Matrículas</h2>
+      <ul id="account-records"></ul>
+    </section>
+    <div class="account-actions" id="student-actions" hidden>
+      <a class="button" href="index.html#matricula">Ir para matrícula</a>
+    </div>
+  </main>
+</body>
+</html>

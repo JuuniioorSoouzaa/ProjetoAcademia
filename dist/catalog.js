@@ -4,9 +4,15 @@ export const plans = [
   { id: 'trimestral', name: 'Trimestral', days: 90, price: 29990 },
 ];
 
+export const units = [
+  { id: 'florianopolis', name: 'Un- Florianópolis' },
+  { id: 'sao-jose', name: 'Un-SaoJose' },
+];
+
 export const coupon = {
   code: 'HIGH10',
   percent: 10,
+  firstEnrollmentOnly: true,
   eligiblePlanIds: ['mensal', 'trimestral'],
   featuredPlanId: 'mensal',
 };

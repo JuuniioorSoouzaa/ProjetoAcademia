@@ -20,6 +20,7 @@
       <div class="nav-links">
         <a href="#estrutura">Estrutura</a>
         <a href="#planos">Planos</a>
+        <a href="login.html">Área do aluno</a>
       </div>
       <a class="button button-small" href="#matricula">Matricule-se</a>
     </nav>
@@ -80,33 +81,48 @@
     <section id="matricula" class="section shell enrollment" aria-labelledby="enrollment-title">
       <div class="section-heading">
         <h2 id="enrollment-title" tabindex="-1">Matricule-se</h2>
-        <p>Use dados fictícios e experimente o cadastro e o pagamento de teste.</p>
+        <p>Use dados fictícios para cadastrar sua conta e simular o pagamento.</p>
       </div>
       <div class="enrollment-grid">
-        <form id="enrollment-form" class="panel">
-          <fieldset id="form-fields">
+        <form id="enrollment-form" class="panel" method="post">
+          <fieldset id="form-fields" disabled>
             <legend>Dados da matrícula</legend>
             <div class="field">
               <label for="plan">Plano</label>
               <select id="plan" name="plan" required></select>
             </div>
+            <div class="field">
+              <label for="unit">Unidade do plano</label>
+              <select id="unit" name="unit" required>
+                <option value="" selected disabled>Escolha a unidade</option>
+              </select>
+            </div>
             <button id="fill-sample" type="button" class="text-button">Preencher com dados de teste</button>
-            <div class="field">
-              <label for="name">Nome completo</label>
-              <input id="name" name="name" autocomplete="off" required maxlength="100">
-            </div>
-            <div class="contact-fields">
+            <p id="enrollment-account" class="enrollment-account" hidden></p>
+            <fieldset id="student-fields">
+              <legend class="sr-only">Dados do aluno</legend>
               <div class="field">
-                <label for="email">E-mail</label>
-                <input id="email" name="email" type="email" autocomplete="off" required maxlength="120">
+                <label for="name">Nome completo</label>
+                <input id="name" name="name" autocomplete="off" required maxlength="100">
               </div>
-              <div class="field">
-                <label for="phone">Celular</label>
-                <input id="phone" name="phone" type="tel" autocomplete="off" required maxlength="24" aria-describedby="phone-help">
-                <small id="phone-help">Inclua o DDD.</small>
+              <div class="contact-fields">
+                <div class="field">
+                  <label for="email">E-mail</label>
+                  <input id="email" name="email" type="email" autocomplete="off" required maxlength="120">
+                </div>
+                <div class="field">
+                  <label for="phone">Celular</label>
+                  <input id="phone" name="phone" type="tel" autocomplete="off" required maxlength="24" aria-describedby="phone-help">
+                  <small id="phone-help">Inclua o DDD.</small>
+                </div>
               </div>
-            </div>
-            <div class="field">
+              <div class="field" id="enrollment-password-field" hidden>
+                <label for="enrollment-password">Crie uma senha para a área do aluno</label>
+                <input id="enrollment-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="enrollment-password-help">
+                <small id="enrollment-password-help">Use pelo menos 8 caracteres. Já tem cadastro? <a href="login.html">Entre na sua conta</a>.</small>
+              </div>
+            </fieldset>
+            <div class="field" id="enrollment-coupon-field">
               <label for="coupon">Cupom <span class="muted">(opcional)</span></label>
               <div class="coupon-field">
                 <input id="coupon" name="coupon" maxlength="32" autocapitalize="characters" autocomplete="off" aria-describedby="coupon-message">
@@ -127,6 +143,7 @@
           <p id="summary-plan" class="summary-plan"></p>
           <p id="summary-duration" class="muted"></p>
           <dl class="totals">
+            <div><dt>Unidade</dt><dd id="summary-unit"></dd></div>
             <div><dt>Preço original</dt><dd id="summary-price"></dd></div>
             <div><dt>Desconto</dt><dd id="summary-discount"></dd></div>
             <div class="total"><dt>Total a pagar</dt><dd id="summary-total"></dd></div>
@@ -137,6 +154,7 @@
           <p id="payment-detail" role="status"></p>
           <dl id="membership" class="membership" hidden>
             <div><dt>Matrícula</dt><dd id="membership-number"></dd></div>
+            <div><dt>Unidade</dt><dd id="membership-unit"></dd></div>
             <div><dt>Válida até</dt><dd id="membership-end"></dd></div>
           </dl>
           <div id="pending-actions" class="payment-actions" hidden>
@@ -147,7 +165,7 @@
           <button id="new-enrollment" class="button button-outline" type="button" hidden>Simular outra matrícula</button>
         </section>
         <button id="reset-demo" class="text-button reset" type="button">Reiniciar demonstração</button>
-        <p id="demo-message" class="demo-message" role="status"></p>
+        <p id="demo-message" class="demo-message" role="status" tabindex="-1"></p>
       </div>
     </section>
   </main>
@@ -155,6 +173,7 @@
     <div class="shell footer-inner">
       <a class="brand" href="#inicio" aria-label="HIGH, início"><span class="brand-mark" aria-hidden="true"></span>HIGH<span class="brand-dot" aria-hidden="true"></span></a>
       <p>Prévia da HIGH Academia · Matrículas e pagamentos simulados</p>
+      <a class="footer-access" href="login.html?perfil=equipe">Acesso da equipe</a>
     </div>
   </footer>
 </body>

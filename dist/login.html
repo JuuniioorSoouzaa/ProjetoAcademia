@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Área do aluno | HIGH Academia</title>
+  <link rel="icon" href="assets/high.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="login.css">
+  <script type="module" src="login.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <header class="site-header">
+    <nav class="shell access-header" aria-label="Navegação principal">
+      <a class="brand" href="index.html" aria-label="HIGH, início"><span class="brand-mark" aria-hidden="true"></span>HIGH<span class="brand-dot" aria-hidden="true"></span></a>
+      <a class="access-back" href="index.html">Voltar ao site</a>
+    </nav>
+  </header>
+  <main id="conteudo" class="shell access-layout" tabindex="-1">
+    <figure class="access-photo">
+      <img src="assets/hero.webp" alt="">
+      <figcaption>Cena ilustrativa</figcaption>
+    </figure>
+    <section class="panel access-panel" aria-labelledby="access-title">
+      <nav class="access-profiles" aria-label="Áreas de acesso">
+        <a href="login.html" id="student-profile" aria-current="page">Aluno</a>
+        <a href="login.html?perfil=equipe" id="staff-profile">Equipe</a>
+      </nav>
+      <h1 id="access-title">Área do aluno</h1>
+      <p class="muted" id="access-description">Entre com o e-mail usado na matrícula.</p>
+
+      <form id="access-form" method="post">
+        <fieldset id="access-fields" aria-describedby="access-preview" disabled>
+          <p class="access-preview" id="access-preview">Acesso ao ambiente local da HIGH Academia.</p>
+          <div class="field">
+            <label for="access-email" id="access-email-label">E-mail</label>
+            <input id="access-email" type="email" autocomplete="username" maxlength="120" spellcheck="false" required>
+          </div>
+          <div class="field">
+            <label for="access-password">Senha</label>
+            <div class="access-password">
+              <input id="access-password" type="password" autocomplete="current-password" maxlength="128" required>
+              <button class="access-toggle" id="access-toggle" type="button" aria-controls="access-password">Mostrar senha</button>
+            </div>
+          </div>
+          <button class="button access-submit" type="submit">Entrar</button>
+        </fieldset>
+        <p class="access-status" id="access-status" role="status"></p>
+      </form>
+      <p class="access-help" id="student-help">Primeira vez na HIGH? <a href="index.html#matricula">Veja como se matricular</a>.</p>
+    </section>
+  </main>
+</body>
+</html>
