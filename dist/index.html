@@ -116,6 +116,28 @@
                   <small id="phone-help">Inclua o DDD.</small>
                 </div>
               </div>
+              <div id="email-verification-fields" hidden>
+                <div class="field">
+                  <label for="email-confirmation">Confirme seu e-mail</label>
+                  <div class="coupon-field">
+                    <input id="email-confirmation" type="email" maxlength="120" autocomplete="off">
+                    <button id="send-email-code" type="button" class="button button-outline">Enviar código</button>
+                  </div>
+                </div>
+                <div class="field" id="email-code-field" hidden>
+                  <label for="email-code">Código de confirmação</label>
+                  <div class="coupon-field">
+                    <input id="email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
+                    <button id="confirm-email-code" type="button" class="button button-outline">Confirmar código</button>
+                  </div>
+                </div>
+                <p class="field-message" id="email-verification-status" role="status"></p>
+                <div class="field">
+                  <label for="student-cpf">CPF</label>
+                  <input id="student-cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" pattern="[0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" aria-describedby="cpf-help">
+                  <small id="cpf-help">Digite os 11 números do CPF.</small>
+                </div>
+              </div>
               <div class="field" id="enrollment-password-field" hidden>
                 <label for="enrollment-password">Crie uma senha para a área do aluno</label>
                 <input id="enrollment-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="enrollment-password-help">

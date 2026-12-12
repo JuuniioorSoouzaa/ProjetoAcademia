@@ -191,6 +191,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .field-message:empty, .demo-message:empty { display: none; }
 .field-message[data-tone="success"] { color: var(--cyan); }
 .field-message[data-tone="error"] { color: #ffb5ad; }
+#email-verification-status:not(:empty) { margin-bottom: 1rem; }
 .payment-methods { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; }
 .payment-methods legend { margin-bottom: .38rem; }
 .radio { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.3rem; cursor: pointer; }
@@ -239,4 +240,5 @@ fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
   .contact-fields { gap: 0; }
   .space-card img { aspect-ratio: 16/10; }
   .coupon-content, .footer-inner { align-items: flex-start; flex-direction: column; }
+  #email-verification-fields .coupon-field { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
 }

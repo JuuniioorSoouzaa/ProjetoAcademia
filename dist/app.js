@@ -18,8 +18,18 @@ const paymentPanel = byId('payment');
 const paymentTitle = byId('payment-title');
 const demoMessage = byId('demo-message');
 const formFields = byId('form-fields');
+const enrollmentSubmit = form.querySelector('[type="submit"]');
 const passwordField = byId('enrollment-password');
+const emailField = byId('email');
+const emailConfirmation = byId('email-confirmation');
+const codeField = byId('email-code');
+const cpfField = byId('student-cpf');
+const sendCode = byId('send-email-code');
+const confirmCode = byId('confirm-email-code');
+const emailStatus = byId('email-verification-status');
 const orderKey = 'high-api-enrollment-id';
+let codeSentTo = '';
+let verifiedEmail = '';
 let catalog = previewCatalog;
 let connected = false;
 let previewMode = false;
@@ -81,6 +91,10 @@ function renderEnrollmentAccount() {
   studentFields.hidden = Boolean(account);
   studentFields.disabled = Boolean(account);
   byId('enrollment-password-field').hidden = !connected;
+  byId('email-verification-fields').hidden = !connected;
+  emailConfirmation.required = connected && !account;
+  cpfField.required = connected && !account;
+  enrollmentSubmit.textContent = connected && !account ? 'Concluir cadastro' : 'Simular pagamento';
   passwordField.required = connected && !account;
   byId('fill-sample').hidden = !previewMode;
   byId('reset-demo').hidden = !previewMode;
@@ -103,6 +117,90 @@ function renderEnrollmentAccount() {
   if (apiReady && !catalog.testPayments) demoMessage.textContent = 'As matrículas de teste estão temporariamente desativadas.';
   if (apiReady && !plans.length) demoMessage.textContent = 'Nenhum plano está disponível no momento.';
 }
+
+function showEmailStatus(message = '', tone = '') {
+  emailStatus.textContent = message;
+  emailStatus.dataset.tone = tone;
+}
+
+function emailAddress() {
+  return emailField.value.trim().toLowerCase();
+}
+
+function confirmedAddress() {
+  return emailConfirmation.value.trim().toLowerCase();
+}
+
+function verificationData() {
+  emailConfirmation.setCustomValidity(emailAddress() === confirmedAddress() ? '' : 'Confirme o mesmo endereço de e-mail.');
+  if (!emailField.reportValidity() || !emailConfirmation.reportValidity()) return null;
+  return { email: emailAddress(), emailConfirmation: confirmedAddress() };
+}
+
+function clearVerification() {
+  codeSentTo = '';
+  verifiedEmail = '';
+  emailConfirmation.setCustomValidity('');
+  codeField.value = '';
+  byId('email-code-field').hidden = true;
+  showEmailStatus();
+}
+
+for (const input of [emailField, emailConfirmation]) input.addEventListener('input', clearVerification);
+
+sendCode.addEventListener('click', async () => {
+  const data = verificationData();
+  if (!data || sendCode.disabled || confirmCode.disabled) return;
+  sendCode.disabled = true;
+  sendCode.setAttribute('aria-busy', 'true');
+  try {
+    await api('verificacao-email', data);
+    if (emailAddress() !== data.email || confirmedAddress() !== data.emailConfirmation) return;
+    codeSentTo = data.email;
+    verifiedEmail = '';
+    codeField.value = '';
+    byId('email-code-field').hidden = false;
+    showEmailStatus('Código enviado. Confira seu e-mail e digite os 6 números.', 'success');
+    codeField.focus();
+  } catch (error) {
+    showEmailStatus(error.message, 'error');
+  } finally {
+    sendCode.disabled = false;
+    sendCode.removeAttribute('aria-busy');
+  }
+});
+
+async function confirmEmailCode() {
+  const data = verificationData();
+  if (!data || codeSentTo !== data.email || confirmCode.disabled || sendCode.disabled) return;
+  if (!/^[0-9]{6}$/.test(codeField.value)) {
+    showEmailStatus('Digite os 6 dígitos do código.', 'error');
+    codeField.focus();
+    return;
+  }
+  confirmCode.disabled = true;
+  try {
+    await api('verificacao-email/confirmar', { ...data, code: codeField.value });
+    if (emailAddress() !== data.email || confirmedAddress() !== data.emailConfirmation) return;
+    verifiedEmail = data.email;
+    codeField.value = '';
+    byId('email-code-field').hidden = true;
+    showEmailStatus('E-mail confirmado. Você já pode concluir o cadastro.', 'success');
+    cpfField.focus();
+  } catch (error) {
+    showEmailStatus(error.message, 'error');
+  } finally {
+    confirmCode.disabled = false;
+  }
+}
+
+confirmCode.addEventListener('click', confirmEmailCode);
+codeField.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    confirmEmailCode();
+  }
+});
 
 function readState() {
   try {
@@ -396,20 +494,33 @@ form.addEventListener('submit', async (event) => {
   const plan = selectedPlan();
   const fields = new FormData(form);
   if (apiReady) {
-    const submit = form.querySelector('[type="submit"]');
-    if (submit.disabled) return;
-    submit.disabled = true;
+    if (enrollmentSubmit.disabled) return;
+    if (!account && (verifiedEmail !== emailAddress() || verifiedEmail !== confirmedAddress())) {
+      showEmailStatus('Confirme seu e-mail antes de concluir o cadastro.', 'error');
+      (codeSentTo === emailAddress() ? codeField : sendCode).focus();
+      return;
+    }
+    enrollmentSubmit.disabled = true;
     try {
       const result = await api('matriculas', {
         planId: plan.id, unitId: unitField.value, coupon: appliedCoupon ? coupon.code : '',
         method: fields.get('method'), name: fields.get('name'), email: fields.get('email'),
         phone: fields.get('phone'), password: passwordField.value,
+        cpf: cpfField.value, emailConfirmation: confirmedAddress(),
       });
       state.order = result.order;
       storeOrderId(result.order.enrollmentId);
       account = result.account;
       passwordField.value = '';
-      demoMessage.textContent = '';
+      cpfField.value = '';
+      clearVerification();
+      if (result.welcomeEmailSent === true) {
+        demoMessage.textContent = 'Cadastro concluído. Enviamos o e-mail de boas-vindas.';
+      } else if (result.welcomeEmailSent === false) {
+        demoMessage.textContent = 'Cadastro concluído. O e-mail de boas-vindas está pendente de envio.';
+      } else {
+        demoMessage.textContent = '';
+      }
       renderEnrollmentAccount();
       renderPayment();
       paymentTitle.focus();
@@ -417,7 +528,7 @@ form.addEventListener('submit', async (event) => {
       demoMessage.textContent = error.message;
       demoMessage.focus();
     } finally {
-      submit.disabled = false;
+      enrollmentSubmit.disabled = false;
     }
     return;
   }
