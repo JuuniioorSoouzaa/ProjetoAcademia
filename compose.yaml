@@ -1,0 +1,22 @@
+name: high-academia
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: high_academia
+      POSTGRES_USER: high_academia
+      POSTGRES_PASSWORD: ${HIGH_DB_PASSWORD:?Defina HIGH_DB_PASSWORD no arquivo .env}
+    ports:
+      - '127.0.0.1:${HIGH_DB_PORT:-5433}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db:/db:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'high_academia', '-d', 'high_academia']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
